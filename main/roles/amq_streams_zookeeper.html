@@ -57,6 +57,7 @@
 <li class="toctree-l2 current"><a class="current reference internal" href="#">Zookeeper Role</a><ul>
 <li class="toctree-l3"><a class="reference internal" href="#role-defaults">Role Defaults</a></li>
 <li class="toctree-l3"><a class="reference internal" href="#role-variables">Role Variables</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#rolling-upgrade">Rolling Upgrade</a></li>
 <li class="toctree-l3"><a class="reference internal" href="#license">License</a></li>
 <li class="toctree-l3"><a class="reference internal" href="#author-information">Author Information</a></li>
 </ul>
@@ -295,6 +296,27 @@ zknode3
 </tr>
 </tbody>
 </table>
+</section>
+<section id="rolling-upgrade">
+<h2>Rolling Upgrade<a class="headerlink" href="#rolling-upgrade" title="Link to this heading"></a></h2>
+<p>The role supports rolling upgrades of ZooKeeper clusters with no downtime. The upgrade
+task stops the node, installs the new version, redeploys the configuration, restarts
+the service, and validates it is healthy before moving to the next node.</p>
+<p>ZooKeeper upgrades must be performed <strong>before</strong> upgrading Kafka brokers. The playbook
+<strong>must</strong> use <code class="docutils literal notranslate"><span class="pre">serial:</span> <span class="pre">1</span></code> to upgrade one ZooKeeper node at a time.</p>
+<div class="highlight-yaml notranslate"><div class="highlight"><pre><span></span><span class="nn">---</span>
+<span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">hosts</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">zookeepers</span>
+<span class="w">  </span><span class="nt">serial</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">1</span>
+<span class="w">  </span><span class="nt">vars</span><span class="p">:</span>
+<span class="w">    </span><span class="nt">amq_streams_common_product_version</span><span class="p">:</span><span class="w"> </span><span class="s">"3.9.0"</span>
+<span class="w">  </span><span class="nt">tasks</span><span class="p">:</span>
+<span class="w">    </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">name</span><span class="p">:</span><span class="w"> </span><span class="s">"Rolling</span><span class="nv"> </span><span class="s">upgrade</span><span class="nv"> </span><span class="s">of</span><span class="nv"> </span><span class="s">ZooKeeper"</span>
+<span class="w">      </span><span class="nt">ansible.builtin.include_role</span><span class="p">:</span>
+<span class="w">        </span><span class="nt">name</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">amq_streams_zookeeper</span>
+<span class="w">        </span><span class="nt">tasks_from</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">upgrade.yml</span>
+</pre></div>
+</div>
+<p>After all ZooKeeper nodes are upgraded, proceed to upgrade the Kafka brokers.</p>
 </section>
 <section id="license">
 <h2>License<a class="headerlink" href="#license" title="Link to this heading"></a></h2>

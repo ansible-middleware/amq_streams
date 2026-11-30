@@ -57,6 +57,7 @@
 <li class="toctree-l3"><a class="reference internal" href="#requirements">Requirements</a></li>
 <li class="toctree-l3"><a class="reference internal" href="#role-variables">Role Variables</a></li>
 <li class="toctree-l3"><a class="reference internal" href="#example-playbook">Example Playbook</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#rolling-upgrade">Rolling Upgrade</a></li>
 <li class="toctree-l3"><a class="reference internal" href="#license">License</a></li>
 <li class="toctree-l3"><a class="reference internal" href="#author-information">Author Information</a></li>
 </ul>
@@ -146,7 +147,7 @@
 <td class="text-left"><p>The directory containing <code class="docutils literal notranslate"><span class="pre">server.properties</span></code> and other config files.</p></td>
 </tr>
 <tr class="row-odd"><td class="text-left"><p><code class="docutils literal notranslate"><span class="pre">amq_streams_kraft_data_dir</span></code></p></td>
-<td class="text-left"><p><code class="docutils literal notranslate"><span class="pre">{{</span> <span class="pre">amq_streams_kafka_home</span> <span class="pre">}}/data/kraft</span></code></p></td>
+<td class="text-left"><p><code class="docutils literal notranslate"><span class="pre">/var/lib/{{</span> <span class="pre">amq_streams_kraft_service_name</span> <span class="pre">}}</span></code></p></td>
 <td class="text-left"><p>The directory where Kafka stores its KRaft metadata and log data.</p></td>
 </tr>
 <tr class="row-even"><td class="text-left"><p><code class="docutils literal notranslate"><span class="pre">amq_streams_cluster_id</span></code></p></td>
@@ -179,7 +180,7 @@
 </tr>
 <tr class="row-odd"><td class="text-left"><p><code class="docutils literal notranslate"><span class="pre">amq_streams_kraft_advertised_listeners</span></code></p></td>
 <td class="text-left"><p><em>(See defaults)</em></p></td>
-<td class="text-left"><p>A list of listeners advertised to clients. Must <strong>ONLY</strong> include Broker listeners (e.g., <code class="docutils literal notranslate"><span class="pre">PLAINTEXT://...</span></code>).</p></td>
+<td class="text-left"><p>A list of listeners advertised to clients. Must <strong>NOT</strong> include controller listeners (Kafka rejects it when <code class="docutils literal notranslate"><span class="pre">process.roles</span></code> contains <code class="docutils literal notranslate"><span class="pre">broker</span></code>).</p></td>
 </tr>
 <tr class="row-even"><td class="text-left"><p><code class="docutils literal notranslate"><span class="pre">amq_streams_kraft_controller_listener_names</span></code></p></td>
 <td class="text-left"><p><code class="docutils literal notranslate"><span class="pre">&quot;CONTROLLER&quot;</span></code></p></td>
@@ -251,6 +252,33 @@
 
 <span class="w">    </span><span class="c1"># Configure, format storage, and start Kafka</span>
 <span class="w">    </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">role</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">amq_streams_kraft</span>
+</pre></div>
+</div>
+</section>
+<section id="rolling-upgrade">
+<h2>Rolling Upgrade<a class="headerlink" href="#rolling-upgrade" title="Link to this heading"></a></h2>
+<p>The role supports rolling upgrades of KRaft clusters with no downtime. The upgrade
+task stops the node, installs the new version, redeploys the configuration, restarts
+the service, and validates it is healthy before moving to the next node.</p>
+<p>The playbook <strong>must</strong> use <code class="docutils literal notranslate"><span class="pre">serial:</span> <span class="pre">1</span></code> to upgrade one node at a time.</p>
+<blockquote>
+<div><p><strong>Note:</strong> The default <code class="docutils literal notranslate"><span class="pre">amq_streams_kraft_data_dir</span></code> changed from <code class="docutils literal notranslate"><span class="pre">{{</span> <span class="pre">amq_streams_kafka_home</span> <span class="pre">}}/data/kraft</span></code>
+(version-specific) to <code class="docutils literal notranslate"><span class="pre">/var/lib/{{</span> <span class="pre">amq_streams_kraft_service_name</span> <span class="pre">}}</span></code> (version-independent). The old
+default silently shifted path on every Kafka upgrade because <code class="docutils literal notranslate"><span class="pre">amq_streams_kafka_home</span></code> includes the
+Kafka version (e.g., <code class="docutils literal notranslate"><span class="pre">/opt/kafka_2.13-3.8.0</span></code> → <code class="docutils literal notranslate"><span class="pre">/opt/kafka_2.13-3.9.0</span></code>). Existing data in the old
+location is migrated automatically on the first run (regular or upgrade). If you run the regular
+playbook first, use <code class="docutils literal notranslate"><span class="pre">serial:</span> <span class="pre">1</span></code>, as the migration stops Kafka on each node while moving the data.</p>
+</div></blockquote>
+<div class="highlight-yaml notranslate"><div class="highlight"><pre><span></span><span class="nn">---</span>
+<span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">hosts</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">kafka_nodes</span>
+<span class="w">  </span><span class="nt">serial</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">1</span>
+<span class="w">  </span><span class="nt">vars</span><span class="p">:</span>
+<span class="w">    </span><span class="nt">amq_streams_common_product_version</span><span class="p">:</span><span class="w"> </span><span class="s">"4.1.0"</span>
+<span class="w">  </span><span class="nt">tasks</span><span class="p">:</span>
+<span class="w">    </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">name</span><span class="p">:</span><span class="w"> </span><span class="s">"Rolling</span><span class="nv"> </span><span class="s">upgrade</span><span class="nv"> </span><span class="s">of</span><span class="nv"> </span><span class="s">KRaft</span><span class="nv"> </span><span class="s">node"</span>
+<span class="w">      </span><span class="nt">ansible.builtin.include_role</span><span class="p">:</span>
+<span class="w">        </span><span class="nt">name</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">amq_streams_kraft</span>
+<span class="w">        </span><span class="nt">tasks_from</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">upgrade.yml</span>
 </pre></div>
 </div>
 </section>
