@@ -17,6 +17,17 @@
   when:
     - amq_streams_firewalld_enabled is defined and amq_streams_firewalld_enabled
 
+- name: "Configure firewalld for KRaft TLS listener (if enabled)."
+  ansible.builtin.include_role:
+    name: amq_streams_common
+    tasks_from: firewalld.yml
+  vars:
+    service_port: "{{ amq_streams_kraft_listener_tls_port }}"
+  when:
+    - amq_streams_firewalld_enabled is defined and amq_streams_firewalld_enabled
+    - amq_streams_kraft_tls_enabled is defined and amq_streams_kraft_tls_enabled
+    - amq_streams_kraft_listener_tls_port is defined
+
 - name: "Start KRaft as a systemd service."
   ansible.builtin.include_role:
     name: amq_streams_common
@@ -31,7 +42,12 @@
     server_log_dir: "{{ amq_streams_kraft_logs_dir | default(omit) }}"
     service_systemd_env_file_template: "{{ amq_streams_kraft_service_config_template }}"
     service_systemd_env_file: "{{ amq_streams_kraft_service_config_file }}"
-    server_java_opts: "{{ amq_streams_kraft_java_opts | default('') }}"
+    # Build JAAS opts here (not via configure.yml set_fact) so upgrade.yml,
+    # which only includes service.yml, still sets java.security.auth.login.config.
+    server_java_opts: >-
+      {{ ([amq_streams_kraft_java_opts | default('')]
+          + (['-Djava.security.auth.login.config=' ~ amq_streams_kraft_auth_config] if amq_streams_kraft_auth_enabled else []))
+         | select | join(' ') }}
     server_log4j_opts: "{{ amq_streams_kraft_java_log4j_opts | default('') }}"
     server_java_heap_opts: "{{ amq_streams_kraft_java_heap_opts | default('') }}"
     server_java_performance_opts: "{{ amq_streams_kraft_java_performance_opts | default('') }}"
