@@ -37,6 +37,78 @@ This role orchestrates the initialization and configuration of Apache Kafka in K
 | `amq_streams_kraft_java_heap_opts` | `-Xmx1G -Xms1G` | Default values to apply to `KAFKA_HEAP_OPTS` env variable. |
 | `amq_streams_kraft_listener_port_skip_wait` | `false` | Whether to skip waiting for the listener port to become available. |
 | `amq_streams_kraft_server_log_validation_min_size` | `20` | Minimum size of the server log to consider the node running and functional. |
+| `amq_streams_kraft_auth_enabled` | `false` | Enable SASL authentication for KRaft listeners. |
+| `amq_streams_kraft_auth_scram_enabled` | `false` | Enable the SASL SCRAM login module in the JAAS config. |
+| `amq_streams_kraft_auth_config` | `/etc/kraft-jaas.conf` | Path to the JAAS config file on the target host. |
+| `amq_streams_kraft_auth_config_template` | `templates/kraft-jaas.conf.j2` | Template used to render the JAAS config. |
+| `amq_streams_kraft_auth_sasl_mechanisms` | `PLAIN` | List of SASL mechanisms written to `sasl.enabled.mechanisms`. |
+| `amq_streams_kraft_auth_plain_users` | *(unset)* | List of `{username, password}` entries for the JAAS `PlainLoginModule`. |
+| `amq_streams_kraft_auth_scram_users` | *(unset)* | List of `{username, password}` entries added at format time via `kafka-storage.sh --add-scram`. |
+| `amq_streams_kraft_inter_broker_auth_sasl_mechanisms` | *(unset)* | Value for `sasl.mechanism.inter.broker.protocol` (must be in `amq_streams_kraft_auth_sasl_mechanisms`). |
+| `amq_streams_kraft_inter_broker_auth_broker_username` | *(unset)* | Inter-broker SASL username written into the JAAS config. |
+| `amq_streams_kraft_inter_broker_auth_broker_password` | *(unset)* | Inter-broker SASL password written into the JAAS config. |
+| `amq_streams_kraft_tls_enabled` | `false` | Enable TLS keystore/truststore settings in `server.properties`. |
+| `amq_streams_kraft_listener_tls_port` | `9094` | Port opened in firewalld when TLS is enabled (listener list is still set via `amq_streams_kraft_listeners`). |
+| `amq_streams_kraft_tls_keystore_dir` | `/tmp` | Local directory that contains the server keystore to copy. |
+| `amq_streams_kraft_tls_keystore` | `server.keystore.jks` | Keystore filename. |
+| `amq_streams_kraft_tls_keystore_location` | `/opt` | Destination directory for the server keystore. |
+| `amq_streams_kraft_tls_keystore_password` | *(placeholder)* | Keystore password. |
+| `amq_streams_kraft_tls_truststore_dir` | `/tmp` | Local directory that contains the server truststore to copy. |
+| `amq_streams_kraft_tls_truststore` | `server.truststore.jks` | Truststore filename. |
+| `amq_streams_kraft_tls_truststore_location` | `/opt` | Destination directory for the server truststore. |
+| `amq_streams_kraft_tls_truststore_password` | *(placeholder)* | Truststore password. |
+
+## TLS Encryption
+
+Set `amq_streams_kraft_tls_enabled: true` and provide a keystore/truststore. Update `amq_streams_kraft_listeners`, `amq_streams_kraft_advertised_listeners`, `amq_streams_kraft_inter_broker_listener_name`, and `amq_streams_kraft_security_protocol_map` so every listener name maps to `SSL` or `SASL_SSL` as required.
+
+Point `amq_streams_kraft_listener_port` at the TLS port so the role wait and firewall tasks match the listener that is actually open. Keep the CONTROLLER listener on `{{ ansible_host }}` (not `0.0.0.0`).
+
+```yaml
+  vars:
+    amq_streams_kraft_tls_enabled: true
+    amq_streams_kraft_tls_keystore_dir: ./certs
+    amq_streams_kraft_tls_truststore_dir: ./certs
+    amq_streams_kraft_tls_keystore_password: password
+    amq_streams_kraft_tls_truststore_password: password
+    amq_streams_kraft_listener_port: "{{ amq_streams_kraft_listener_tls_port }}"
+    amq_streams_kraft_listeners:
+      - "SSL://0.0.0.0:{{ amq_streams_kraft_listener_tls_port }}"
+      - "CONTROLLER://{{ ansible_host }}:{{ amq_streams_kraft_controller_port }}"
+    amq_streams_kraft_advertised_listeners:
+      - "SSL://{{ ansible_host }}:{{ amq_streams_kraft_listener_tls_port }}"
+    amq_streams_kraft_inter_broker_listener_name: "SSL"
+```
+
+## SASL SCRAM Authentication
+
+Set `amq_streams_kraft_auth_enabled: true` and, for SCRAM, `amq_streams_kraft_auth_scram_enabled: true`. Include `SCRAM-SHA-512` in `amq_streams_kraft_auth_sasl_mechanisms` and set `amq_streams_kraft_inter_broker_auth_sasl_mechanisms` to the same mechanism. Provide `amq_streams_kraft_auth_scram_users` so the first SCRAM users are created at `kafka-storage.sh format` time (`--add-scram`). Provide inter-broker credentials for multi-broker JAAS. Listener names must use `SASL_PLAINTEXT` or `SASL_SSL` in `amq_streams_kraft_listeners` / `amq_streams_kraft_security_protocol_map`.
+
+```yaml
+  vars:
+    amq_streams_kraft_auth_enabled: true
+    amq_streams_kraft_auth_scram_enabled: true
+    amq_streams_kraft_auth_sasl_mechanisms:
+      - SCRAM-SHA-512
+    amq_streams_kraft_inter_broker_auth_sasl_mechanisms: SCRAM-SHA-512
+    amq_streams_kraft_inter_broker_auth_broker_username: interbroker
+    amq_streams_kraft_inter_broker_auth_broker_password: secret
+    amq_streams_kraft_auth_scram_users:
+      - username: admin
+        password: secret
+      - username: interbroker
+        password: secret
+    amq_streams_kraft_listener_port: "{{ amq_streams_kraft_listener_tls_port }}"
+    amq_streams_kraft_listeners:
+      - "SASL_SSL://0.0.0.0:{{ amq_streams_kraft_listener_tls_port }}"
+      - "CONTROLLER://{{ ansible_host }}:{{ amq_streams_kraft_controller_port }}"
+    amq_streams_kraft_advertised_listeners:
+      - "SASL_SSL://{{ ansible_host }}:{{ amq_streams_kraft_listener_tls_port }}"
+    amq_streams_kraft_inter_broker_listener_name: "SASL_SSL"
+    amq_streams_kraft_tls_enabled: true
+```
+
+Additional SCRAM users after startup can still be managed with the Kafka admin tooling (same operational step as with `amq_streams_broker` `user-scram` tasks).
 
 ## Example Playbook
 

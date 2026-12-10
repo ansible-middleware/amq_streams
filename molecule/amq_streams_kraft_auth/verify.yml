@@ -1,0 +1,48 @@
+---
+- name: Verify SASL/PLAIN KRaft after upgrade
+  hosts: all
+  vars:
+    kafka_bin: /opt/kafka_2.13-4.1.1/bin
+    client_props: /tmp/kraft-client.properties
+    auth_topic: authTopic
+    auth_message_count: 50
+  tasks:
+    - name: Populate service facts
+      ansible.builtin.service_facts:
+
+    - name: Check KRaft service
+      ansible.builtin.assert:
+        that:
+          - ansible_facts.services["amq_streams_kraft.service"]["state"] == "running"
+          - ansible_facts.services["amq_streams_kraft.service"]["status"] == "enabled"
+
+    - name: Confirm JAAS is still present after upgrade
+      ansible.builtin.command: grep -F 'java.security.auth.login.config=/etc/kraft-jaas.conf' /etc/kraft.conf
+      register: __jaas
+      changed_when: false
+
+    - name: JAAS option must be set
+      ansible.builtin.assert:
+        that:
+          - __jaas.rc == 0
+        fail_msg: "KAFKA_OPTS missing java.security.auth.login.config after upgrade"
+
+    - name: Consume messages produced before upgrade
+      ansible.builtin.command: >-
+        {{ kafka_bin }}/kafka-console-consumer.sh
+        --bootstrap-server localhost:9092
+        --topic {{ auth_topic }} --partition 0 --offset earliest
+        --max-messages {{ auth_message_count }} --timeout-ms 60000
+        --consumer.config {{ client_props }}
+      register: __consumed
+      changed_when: false
+
+    - name: All pre-upgrade messages are still readable with SASL
+      vars:
+        __msg_lines: "{{ __consumed.stdout_lines | select('match', '^msg-') | list }}"
+      ansible.builtin.assert:
+        that:
+          - __msg_lines | length == auth_message_count
+          - "'msg-1' in __msg_lines"
+          - "'msg-' ~ auth_message_count in __msg_lines"
+        fail_msg: "consumed {{ __msg_lines | length }} of {{ auth_message_count }}: {{ __consumed.stdout }}"

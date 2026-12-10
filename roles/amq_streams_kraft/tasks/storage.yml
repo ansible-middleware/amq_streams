@@ -30,7 +30,11 @@
     {{ amq_streams_kafka_home }}/bin/kafka-storage.sh format
     --config {{ amq_streams_kraft_config_dir }}/server.properties
     --cluster-id {{ amq_streams_cluster_id }}
+    {% for user in amq_streams_kraft_auth_scram_users | default([]) %}
+    --add-scram 'SCRAM-SHA-512=[name="{{ user.username }}",password="{{ user.password }}"]'
+    {% endfor %}
   become: "{{ amq_streams_kraft_priv_escalation }}"
+  no_log: "{{ amq_streams_kraft_auth_scram_users | default([]) | length > 0 }}"
   when: not meta_file.stat.exists
   changed_when: true
 
