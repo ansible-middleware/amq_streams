@@ -73,17 +73,20 @@
           {{ script }} {{ bootstrap_operator }} {{ bootstrap_operator_options | default('') }}
           {{ main_argument }} {{ bootstrap_command_config_operator_option | default('') }}
           --bootstrap-server {{ bootstrap_server_host }}:{{ bootstrap_server_port }}
+      no_log: "{{ bootstrap_no_log | default(false) }}"
 
     - name: "Print command line for debugging - if requested"
       ansible.builtin.debug:
         var: command_line
       when:
         - amq_streams_broker_bootstrap_debug is defined and amq_streams_broker_bootstrap_debug
+      no_log: "{{ bootstrap_no_log | default(false) }}"
 
     - name: "Execute kafka script for bootstrap operation"
       ansible.builtin.command: "{{ command_line }}"
       register: operation_result
       changed_when: false
+      no_log: "{{ bootstrap_no_log | default(false) }}"
       environment:
         KAFKA_LOG4J_OPTS: "{{ amq_streams_broker_admin_cli_log4j_opts }}"
         LOG_DIR: "{{ amq_streams_broker_admin_cli_log_dir }}"
