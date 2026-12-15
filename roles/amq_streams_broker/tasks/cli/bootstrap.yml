@@ -66,6 +66,7 @@
         bootstrap_command_config_operator_option: "--command-config {{ amq_streams_broker_admin_cli_config_file }}"
 
 - name: "Run bootstrap operation for main argument"
+  no_log: "{{ bootstrap_no_log | default(false) }}"
   block:
     - name: "Build command line"
       ansible.builtin.set_fact:

@@ -1,19 +1,16 @@
 ---
 - name: "Create user using the bootstrap server."
   block:
-    - name: "Set password to create user."
-      ansible.builtin.set_fact:
-        bootstrap_create_operator_password_option: "--add-config 'SCRAM-SHA-512=[password={{ user_password }}]'"
-      when:
-        - user_password is defined
-
     - name: "Use bootstrap server to create user {{ user_username }}"
       ansible.builtin.include_tasks: cli/bootstrap.yml
       vars:
         script: "{{ amq_streams_broker_kafka_config_script }}"
         main_argument: "--entity-type users --entity-name {{ user_username }}"
         bootstrap_operator: "--alter"
-        bootstrap_operator_options: "{{ bootstrap_create_operator_password_option | default('') }}"
+        bootstrap_create_operator_password_option: >-
+          {{ "--add-config 'SCRAM-SHA-512=[password=" ~ user_password ~ "]'" if user_password is defined else '' }}
+        bootstrap_operator_options: "{{ bootstrap_create_operator_password_option }}"
+        bootstrap_no_log: "{{ user_password is defined }}"
   rescue:
     - name: "Set expected error message"
       ansible.builtin.set_fact:
