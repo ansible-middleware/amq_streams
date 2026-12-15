@@ -6,6 +6,7 @@
         bootstrap_create_operator_password_option: "--add-config 'SCRAM-SHA-512=[password={{ user_password }}]'"
       when:
         - user_password is defined
+      no_log: true
 
     - name: "Use bootstrap server to create user {{ user_username }}"
       ansible.builtin.include_tasks: cli/bootstrap.yml
@@ -14,6 +15,7 @@
         main_argument: "--entity-type users --entity-name {{ user_username }}"
         bootstrap_operator: "--alter"
         bootstrap_operator_options: "{{ bootstrap_create_operator_password_option | default('') }}"
+        bootstrap_no_log: "{{ user_password is defined }}"
   rescue:
     - name: "Set expected error message"
       ansible.builtin.set_fact:
