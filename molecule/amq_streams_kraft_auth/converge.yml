@@ -1,0 +1,60 @@
+---
+- name: "Automate AMQ Streams KRaft install with SASL/PLAIN"
+  hosts: all
+  vars:
+    auth_topic: authTopic
+    auth_message_count: 50
+    client_props: /tmp/kraft-client.properties
+  vars_files:
+    - vars.yml
+  roles:
+    - role: amq_streams_common
+    - role: amq_streams_kraft
+  tasks:
+    - name: "Validate that KRaft deployment is functional."
+      ansible.builtin.include_role:
+        name: amq_streams_kraft
+        tasks_from: validate.yml
+
+    - name: "Confirm JAAS is set in the systemd environment file"
+      ansible.builtin.command: grep -F 'java.security.auth.login.config=' /etc/kraft.conf
+      changed_when: false
+
+  post_tasks:
+    - name: "Write SASL/PLAIN client properties"
+      ansible.builtin.copy:
+        dest: "{{ client_props }}"
+        mode: '0600'
+        content: |
+          security.protocol=SASL_PLAINTEXT
+          sasl.mechanism=PLAIN
+          sasl.jaas.config=org.apache.kafka.common.security.plain.PlainLoginModule required username="admin" password="secret";
+
+    - name: "Create topic {{ auth_topic }}"
+      ansible.builtin.command: >-
+        {{ amq_streams_kafka_home }}/bin/kafka-topics.sh
+        --bootstrap-server localhost:{{ amq_streams_kraft_listener_port }}
+        --command-config {{ client_props }}
+        --create --if-not-exists --topic {{ auth_topic }}
+        --partitions 1 --replication-factor 1
+      changed_when: false
+
+    - name: "Produce {{ auth_message_count }} messages as admin"
+      ansible.builtin.shell: >-
+        set -o pipefail &&
+        seq 1 {{ auth_message_count }} | sed 's/^/msg-/' |
+        {{ amq_streams_kafka_home }}/bin/kafka-console-producer.sh
+        --bootstrap-server localhost:{{ amq_streams_kraft_listener_port }}
+        --topic {{ auth_topic }}
+        --producer.config {{ client_props }}
+      args:
+        executable: /bin/bash
+      changed_when: false
+
+    - name: "Record topic state for upgrade verify"
+      ansible.builtin.copy:
+        dest: /root/auth_test_state
+        mode: '0644'
+        content: |
+          topic={{ auth_topic }}
+          count={{ auth_message_count }}

@@ -1,0 +1,35 @@
+---
+- name: Prepare instance packages
+  ansible.builtin.import_playbook: ../prepare.yml
+
+- name: Generate self-signed TLS material for SASL_SSL on the molecule controller
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    certs_dir: "{{ lookup('env', 'MOLECULE_SCENARIO_DIRECTORY') }}/certs"
+    tls_password: password
+  tasks:
+    - name: Ensure certs directory exists
+      ansible.builtin.file:
+        path: "{{ certs_dir }}"
+        state: directory
+        mode: '0755'
+
+    - name: Create self-signed PKCS12 keystore and truststore
+      ansible.builtin.shell: |
+        set -euo pipefail
+        openssl req -x509 -newkey rsa:2048 -sha256 -days 365 -nodes \
+          -keyout "{{ certs_dir }}/server.key" \
+          -out "{{ certs_dir }}/server.crt" \
+          -subj "/CN=localhost"
+        openssl pkcs12 -export \
+          -in "{{ certs_dir }}/server.crt" \
+          -inkey "{{ certs_dir }}/server.key" \
+          -out "{{ certs_dir }}/server.keystore.p12" \
+          -name kafka \
+          -password "pass:{{ tls_password }}"
+        cp "{{ certs_dir }}/server.keystore.p12" "{{ certs_dir }}/server.truststore.p12"
+      args:
+        creates: "{{ certs_dir }}/server.keystore.p12"
+        executable: /bin/bash

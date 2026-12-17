@@ -1,0 +1,49 @@
+---
+- name: Verify SCRAM + TLS KRaft after upgrade
+  hosts: all
+  vars:
+    kafka_bin: /opt/kafka_2.13-4.1.1/bin
+    client_props: /tmp/kraft-scram-tls-client.properties
+    auth_topic: scramTlsTopic
+    auth_message_count: 20
+  vars_files:
+    - vars.yml
+  tasks:
+    - name: Populate service facts
+      ansible.builtin.service_facts:
+
+    - name: Check KRaft service
+      ansible.builtin.assert:
+        that:
+          - ansible_facts.services["amq_streams_kraft.service"]["state"] == "running"
+          - ansible_facts.services["amq_streams_kraft.service"]["status"] == "enabled"
+
+    - name: Confirm JAAS and TLS material after upgrade
+      ansible.builtin.shell: |
+        set -euo pipefail
+        grep -F 'java.security.auth.login.config=/etc/kraft-jaas.conf' /etc/kraft.conf
+        grep -F 'controller.KafkaServer' /etc/kraft-jaas.conf
+        test -f /opt/server.keystore.p12
+      args:
+        executable: /bin/bash
+      changed_when: false
+
+    - name: Consume messages produced before upgrade
+      ansible.builtin.command: >-
+        {{ kafka_bin }}/kafka-console-consumer.sh
+        --bootstrap-server localhost:{{ amq_streams_kraft_listener_tls_port }}
+        --topic {{ auth_topic }} --partition 0 --offset earliest
+        --max-messages {{ auth_message_count }} --timeout-ms 60000
+        --consumer.config {{ client_props }}
+      register: __consumed
+      changed_when: false
+
+    - name: All pre-upgrade messages are still readable with SCRAM + TLS
+      vars:
+        __msg_lines: "{{ __consumed.stdout_lines | select('match', '^msg-') | list }}"
+      ansible.builtin.assert:
+        that:
+          - __msg_lines | length == auth_message_count
+          - "'msg-1' in __msg_lines"
+          - "'msg-' ~ auth_message_count in __msg_lines"
+        fail_msg: "consumed {{ __msg_lines | length }} of {{ auth_message_count }}: {{ __consumed.stdout }}"

@@ -1,0 +1,51 @@
+---
+amq_streams_common_escalate_privilege_group_create: "{{ amq_streams_install_requires_become | default(true) }}"
+amq_streams_common_escalate_privilege_user_create: "{{ amq_streams_install_requires_become | default(true) }}"
+amq_streams_common_archive_extraction_requires_privilege_escalation: "{{ amq_streams_install_requires_become | default(true) }}"
+amq_streams_common_dependencies_require_priv: "{{ amq_streams_install_requires_become | default(true) }}"
+amq_streams_kraft_priv_escalation: "{{ amq_streams_install_requires_become | default(true) }}"
+amq_streams_common_product_version: 4.0.0
+
+amq_streams_kraft_user: root
+amq_streams_kraft_group: root
+
+# SCRAM + TLS (SASL_SSL) + controller SASL — covers paths PLAIN auth scenario does not
+amq_streams_kraft_auth_enabled: true
+amq_streams_kraft_auth_scram_enabled: true
+amq_streams_kraft_auth_sasl_mechanisms:
+  - SCRAM-SHA-512
+amq_streams_kraft_inter_broker_auth_sasl_mechanisms: SCRAM-SHA-512
+amq_streams_kraft_controller_auth_sasl_mechanisms: SCRAM-SHA-512
+amq_streams_kraft_inter_broker_auth_broker_username: interbroker
+amq_streams_kraft_inter_broker_auth_broker_password: secret
+amq_streams_kraft_auth_scram_users:
+  - username: admin
+    password: secret
+  - username: interbroker
+    password: secret
+
+amq_streams_kraft_tls_enabled: true
+amq_streams_kraft_tls_client_auth: none
+amq_streams_kraft_tls_keystore_dir: "{{ lookup('env', 'MOLECULE_SCENARIO_DIRECTORY') }}/certs"
+amq_streams_kraft_tls_truststore_dir: "{{ lookup('env', 'MOLECULE_SCENARIO_DIRECTORY') }}/certs"
+amq_streams_kraft_tls_keystore: server.keystore.p12
+amq_streams_kraft_tls_truststore: server.truststore.p12
+amq_streams_kraft_tls_keystore_password: password
+amq_streams_kraft_tls_truststore_password: password
+amq_streams_kraft_tls_keystore_location: /opt
+amq_streams_kraft_tls_truststore_location: /opt
+
+amq_streams_kraft_listener_tls_port: 9094
+amq_streams_kraft_listener_port: "{{ amq_streams_kraft_listener_tls_port }}"
+amq_streams_kraft_listeners:
+  - "SASL_SSL://0.0.0.0:{{ amq_streams_kraft_listener_tls_port }}"
+  - "CONTROLLER://{{ ansible_host }}:{{ amq_streams_kraft_controller_port }}"
+amq_streams_kraft_advertised_listeners:
+  - "SASL_SSL://{{ ansible_host }}:{{ amq_streams_kraft_listener_tls_port }}"
+amq_streams_kraft_inter_broker_listener_name: "SASL_SSL"
+amq_streams_kraft_security_protocol_map:
+  - "CONTROLLER:SASL_PLAINTEXT"
+  - "SASL_SSL:SASL_SSL"
+  - "SASL_PLAINTEXT:SASL_PLAINTEXT"
+  - "SSL:SSL"
+  - "PLAINTEXT:PLAINTEXT"
