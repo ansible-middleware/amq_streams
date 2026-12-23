@@ -1,0 +1,72 @@
+---
+- name: "Automate AMQ Streams KRaft install with SCRAM + TLS"
+  hosts: all
+  vars:
+    auth_topic: scramTlsTopic
+    auth_message_count: 20
+    client_props: /tmp/kraft-scram-tls-client.properties
+  vars_files:
+    - vars.yml
+  roles:
+    - role: amq_streams_common
+    - role: amq_streams_kraft
+  tasks:
+    - name: "Validate that KRaft deployment is functional."
+      ansible.builtin.include_role:
+        name: amq_streams_kraft
+        tasks_from: validate.yml
+
+    - name: "Confirm JAAS controller.KafkaServer section is present"
+      ansible.builtin.shell: |
+        set -euo pipefail
+        grep -F 'java.security.auth.login.config=' /etc/kraft.conf
+        grep -F 'controller.KafkaServer' /etc/kraft-jaas.conf
+        grep -F 'sasl.mechanism.controller.protocol=SCRAM-SHA-512' \
+          "{{ amq_streams_kraft_config_dir }}/server.properties"
+        grep -F 'ssl.client.auth=none' "{{ amq_streams_kraft_config_dir }}/server.properties"
+        test -f "{{ amq_streams_kraft_tls_keystore_location }}/{{ amq_streams_kraft_tls_keystore }}"
+      args:
+        executable: /bin/bash
+      changed_when: false
+
+  post_tasks:
+    - name: "Write SCRAM + SSL client properties"
+      ansible.builtin.copy:
+        dest: "{{ client_props }}"
+        mode: '0600'
+        content: |
+          security.protocol=SASL_SSL
+          sasl.mechanism=SCRAM-SHA-512
+          sasl.jaas.config=org.apache.kafka.common.security.scram.ScramLoginModule required username="admin" password="secret";
+          ssl.truststore.location={{ amq_streams_kraft_tls_truststore_location }}/{{ amq_streams_kraft_tls_truststore }}
+          ssl.truststore.password={{ amq_streams_kraft_tls_truststore_password }}
+          ssl.endpoint.identification.algorithm=
+
+    - name: "Create topic {{ auth_topic }}"
+      ansible.builtin.command: >-
+        {{ amq_streams_kafka_home }}/bin/kafka-topics.sh
+        --bootstrap-server localhost:{{ amq_streams_kraft_listener_port }}
+        --command-config {{ client_props }}
+        --create --if-not-exists --topic {{ auth_topic }}
+        --partitions 1 --replication-factor 1
+      changed_when: false
+
+    - name: "Produce {{ auth_message_count }} messages as SCRAM admin"
+      ansible.builtin.shell: >-
+        set -o pipefail &&
+        seq 1 {{ auth_message_count }} | sed 's/^/msg-/' |
+        {{ amq_streams_kafka_home }}/bin/kafka-console-producer.sh
+        --bootstrap-server localhost:{{ amq_streams_kraft_listener_port }}
+        --topic {{ auth_topic }}
+        --producer.config {{ client_props }}
+      args:
+        executable: /bin/bash
+      changed_when: false
+
+    - name: "Record topic state for upgrade verify"
+      ansible.builtin.copy:
+        dest: /root/auth_scram_test_state
+        mode: '0644'
+        content: |
+          topic={{ auth_topic }}
+          count={{ auth_message_count }}
